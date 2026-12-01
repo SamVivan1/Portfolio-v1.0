@@ -17,6 +17,7 @@ import {
 } from "../../lib/chapters";
 import { useViewMode } from "../../hooks/useMotionPreference";
 import { useAmbientSound } from "../../hooks/useAmbientSound";
+import { useFireworkSound } from "../../hooks/useFireworkSound";
 import { track } from "../../lib/analytics";
 import CommandPalette from "./CommandPalette";
 import DeskContent from "./chapters/DeskContent";
@@ -51,6 +52,7 @@ function CinematicPortfolio() {
     started: soundStarted,
     toggle: toggleSound,
   } = useAmbientSound(activeChapter);
+  useFireworkSound(soundEnabled && soundStarted);
 
   const openQuickView = useCallback(() => {
     track("quickview_open");

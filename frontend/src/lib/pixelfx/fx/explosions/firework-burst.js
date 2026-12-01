@@ -16,13 +16,19 @@ export const meta = {
     palette: ["#3d0a33", "#701560", "#b0228f", "#f53cd1", "#ff86e6", "#ffd2f6", "#ffffff"],
     core: ["#4a2c08", "#86520c", "#c48412", "#f0b424", "#ffe066", "#fff6c4", "#ffffff"],
     seed: 9,
+    // shrinks the whole shell (rise, spread, gravity, flare, light) for bursts far off in a scene
+    scale: 1,
+    // how far below the burst the shell starts, as a multiple of the usual climb (e.g. from behind buildings)
+    rise: 1,
   },
 };
 
 const RISE = 0.42, Y0 = 72, DRAG = 2.6, G = 88, TRAIL = 0.34, TURN = 0.22;
+/** Seconds from launch to the burst, for hosts that sync a flash or a bang to it. */
+export const burstAt = RISE;
 
 export function create(o) {
-  const C = fit(o.palette, 7), K = fit(o.core, 7), R = new Rng(o.seed);
+  const C = fit(o.palette, 7), K = fit(o.core, 7), R = new Rng(o.seed), S = o.scale ?? 1, N = Math.max(0.45, S), RY = Y0 * S * (o.rise ?? 1);
   const ps = new Particles({ rng: R, sparks: [K[6], K[5], K[4], K[3]] }), lights = new Lights();
   const stars = [], pops = [];
   let t = 0, burst = false;
@@ -41,23 +47,23 @@ export function create(o) {
       t += dt;
       // the shell climbs, slowing, shedding a fizz of gold sparks
       if (t < RISE) {
-        const y = Y0 * (1 - ease.outCubic(t / RISE));
-        if (R.chance(50 * dt)) ps.spawn(P.SPARK, R.range(-0.5, 0.5), y + 2, R.range(-25, 25), R.range(20, 70), R.range(0.15, 0.35));
-        if (R.chance(14 * dt)) ps.spawn(P.VAPOUR, R.range(-1, 1), y + 3, R.range(-3, 3), R.range(5, 15), R.range(0.5, 0.8), hex("#4a4458"), R.range(1.5, 2.5));
+        const y = RY * (1 - ease.outCubic(t / RISE));
+        if (R.chance(50 * dt)) ps.spawn(P.SPARK, R.range(-0.5, 0.5), y + 2, R.range(-25, 25) * S, R.range(20, 70) * S, R.range(0.15, 0.35));
+        if (R.chance(14 * dt)) ps.spawn(P.VAPOUR, R.range(-1, 1), y + 3, R.range(-3, 3), R.range(5, 15) * S, R.range(0.5, 0.8), hex("#4a4458"), R.range(1.5, 2.5) * N);
       }
       if (!burst && t >= RISE) {
         burst = true;
-        lights.add(0, 0, 110, C[4], 0.6, 1.5);
-        lights.add(0, 0, 30, WHITE, 0.5, 0.07);
-        shell(66, 236, C, [1.35, 1.9], K);
-        shell(26, 120, K, [1.0, 1.4], K);
+        lights.add(0, 0, 110 * S, C[4], 0.6, 1.5);
+        lights.add(0, 0, 30 * S, WHITE, 0.5, 0.07);
+        shell(Math.round(66 * N), 236 * S, C, [1.35, 1.9], K);
+        shell(Math.round(26 * N), 120 * S, K, [1.0, 1.4], K);
         // the burst charge's smoke, drifting where the shell broke
         for (let i = 0; i < 7; i++) {
-          const a = R.range(0, TAU), d = R.range(0, 8);
-          ps.spawn(P.VAPOUR, Math.cos(a) * d, Math.sin(a) * d, Math.cos(a) * R.range(10, 30), Math.sin(a) * R.range(10, 30), R.range(2.2, 3), hex("#4a4458"), R.range(6, 11));
+          const a = R.range(0, TAU), d = R.range(0, 8) * S;
+          ps.spawn(P.VAPOUR, Math.cos(a) * d, Math.sin(a) * d, Math.cos(a) * R.range(10, 30) * S, Math.sin(a) * R.range(10, 30) * S, R.range(2.2, 3), hex("#4a4458"), R.range(6, 11) * N);
         }
         for (let i = 0; i < 24; i++) {
-          const a = R.range(0, TAU), sp = R.range(40, 140);
+          const a = R.range(0, TAU), sp = R.range(40, 140) * S;
           ps.spawn(P.SPARK, 0, 0, Math.cos(a) * sp, Math.sin(a) * sp, R.range(0.15, 0.35));
         }
       }
@@ -67,18 +73,18 @@ export function create(o) {
         const k = s.age / s.life;
         if (k >= 1) {
           // the star crackles out in a few white pops
-          for (let j = 0; j < 2 + (s.big ? 1 : 0); j++) pops.push({ x: s.x + R.range(-3, 3), y: s.y + R.range(-3, 3), t0: t + R.range(0, 0.18), life: R.range(0.06, 0.12), c: R.chance(0.6) ? WHITE : s.ramp[5] });
+          for (let j = 0; j < 2 + (s.big ? 1 : 0); j++) pops.push({ x: s.x + R.range(-3, 3) * N, y: s.y + R.range(-3, 3) * N, t0: t + R.range(0, 0.18), life: R.range(0.06, 0.12), c: R.chance(0.6) ? WHITE : s.ramp[5] });
           stars.splice(i, 1);
           continue;
         }
         s.vx -= s.vx * DRAG * dt;
-        s.vy -= s.vy * DRAG * dt - G * dt;
+        s.vy -= s.vy * DRAG * dt - G * S * dt;
         s.x += s.vx * dt;
         s.y += s.vy * dt;
         s.pts.push(s.x, s.y, t);
         while (s.pts.length > 3 && t - s.pts[2] > TRAIL) s.pts.splice(0, 3);
         // glitter shed along the way: specks that hang, twinkle and fall
-        for (s.acc += dt * (k < 0.25 ? 4 : 11); s.acc > 1; s.acc--) ps.spawn(P.STAR, s.x, s.y, s.vx * 0.15 + R.range(-6, 6), s.vy * 0.15 + R.range(0, 10), R.range(0.35, 0.8), R.chance(0.5) ? K[5] : WHITE, R.chance(0.15) ? R.range(1, 1.6) : 0.5);
+        for (s.acc += dt * (k < 0.25 ? 4 : 11); s.acc > 1; s.acc--) ps.spawn(P.STAR, s.x, s.y, s.vx * 0.15 + R.range(-6, 6) * S, s.vy * 0.15 + R.range(0, 10) * S, R.range(0.35, 0.8), R.chance(0.5) ? K[5] : WHITE, R.chance(0.15) ? R.range(1, 1.6) : 0.5);
       }
       for (let i = pops.length - 1; i >= 0; i--) if (t > pops[i].t0 + pops[i].life) pops.splice(i, 1);
       ps.update(dt);
@@ -90,10 +96,10 @@ export function create(o) {
     draw(p) {
       if (t < RISE) {
         // the shell: a hot dot with a short tail
-        const u = t / RISE, y = Y0 * (1 - ease.outCubic(u));
-        p.line(0, y, 0, y + 3 + 6 * (1 - u), (q) => (q < 0.3 ? K[5] : K[3]));
+        const u = t / RISE, y = RY * (1 - ease.outCubic(u));
+        p.line(0, y, 0, y + (3 + 6 * (1 - u)) * N, (q) => (q < 0.3 ? K[5] : K[3]));
         p.px(0, y, WHITE);
-        p.glow(0, y, 7, K[4], 0.5);
+        p.glow(0, y, 7 * N, K[4], 0.5);
       }
       for (const s of stars) {
         const k = s.age / s.life, P2 = s.pts, n = P2.length / 3;
@@ -112,19 +118,19 @@ export function create(o) {
         const ramp = s.age < TURN ? s.first : s.ramp, head = s.age < 0.04 ? WHITE : k < 0.55 ? ramp[s.age < TURN ? 5 : 6] : ramp[5];
         p.px(s.x, s.y, head);
         if (s.big && k < 0.6 && s.age > 0.06) for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) p.px(s.x + dx, s.y + dy, ramp[5]);
-        p.glow(s.x, s.y, s.big ? 7 : 5, ramp[4], (s.big ? 0.7 : 0.5) * (1 - k * 0.6) * Math.min(1, s.age / 0.2));
+        p.glow(s.x, s.y, (s.big ? 7 : 5) * N, ramp[4], (s.big ? 0.7 : 0.5) * (1 - k * 0.6) * Math.min(1, s.age / 0.2));
       }
       for (const q of pops) {
         const u = (t - q.t0) / q.life;
         if (u < 0 || u > 1) continue;
-        sparkle(p, q.x, q.y, 2.6 * Math.sin(Math.PI * u), q.c, mix(q.c, C[3], 0.5), 0.5);
+        sparkle(p, q.x, q.y, 2.6 * N * Math.sin(Math.PI * u), q.c, mix(q.c, C[3], 0.5), 0.5);
       }
       // the burst: a flare and a white heart, the sky lit up behind it
       const b = t - RISE;
       if (b >= 0 && b < 0.28) {
-        const u = b / 0.28, L = 32 * Math.pow(1 - u, 1.3);
+        const u = b / 0.28, L = 32 * S * Math.pow(1 - u, 1.3);
         flareRays(p, 0, 0, L, u * 0.6, C, K);
-        if (b < 0.07) p.circle(0, 0, 2.6 - b * 20, WHITE);
+        if (b < 0.07) p.circle(0, 0, (2.6 - b * 20) * N, WHITE);
       }
       ps.draw(p, "front");
       lights.draw(p);

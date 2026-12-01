@@ -3,7 +3,6 @@
 // Everything here is in art pixels: the world is drawn at half the resolution of the layout's world units.
 import { hex, rand } from "../../../lib/pixelfx/core/index.js";
 import type { Painter } from "../../../lib/pixelfx/core/painter.js";
-import { drawAvatar } from "./avatar";
 
 export const ART = 2;
 export const ART_W = 1950;
@@ -292,6 +291,8 @@ function mug(p: Painter, x: number, y: number) {
 
 // ---- the building -------------------------------------------------------------------------------------------------
 
+export const LAMPS = [110, 340, 610, 840, 1110, 1340];
+
 function interior(p: Painter) {
   const W = RAMP.wall;
   p.shade(0, 0, 1500, FLOOR, (x: number, y: number) => {
@@ -334,7 +335,7 @@ function interior(p: Painter) {
     return F[g < 0.2 ? base - 1 : g > 0.9 ? base + 1 : base];
   });
   // ceiling lamps and the warm pools they throw down the wall
-  [110, 340, 610, 840, 1110, 1340].forEach((x) => {
+  LAMPS.forEach((x) => {
     p.rect(x, 30, 1, 26, INK);
     solid(p, x - 7, 56, x + 8, 64, (px, py) => py >= 56 && py < 64 && Math.abs(px - x - 0.5) <= 3 + (py - 56) * 0.6, RAMP.case);
     p.rect(x - 3, 64, 7, 1, RAMP.amber[5]);
@@ -846,8 +847,14 @@ function tank(p: Painter, x: number, base: number, w: number, h: number, R: Ramp
   for (let yy = top + 6; yy < base - 8; yy += 4) p.rect(x + 1, yy, w - 2, 1, R[2]);
 }
 
-function roof(p: Painter) {
-  const x0 = 1500;
+export const ROOF_X = 1500;
+/** Where the avatar sits on the crate by the fire (drawn live, so the fire lights it). */
+export const SEAT: [number, number] = [1640, 296];
+
+// The roof's backdrop is three layers the live view slides at their own speeds (see PARALLAX); the static world
+// paints them in place.
+function roofSky(p: Painter) {
+  const x0 = ROOF_X;
   // sky in dithered steps, stars only up where the haze thins out
   p.shade(x0, 0, ART_W, FLOOR, (x: number, y: number) => {
     const ix = Math.floor(x);
@@ -878,7 +885,10 @@ function roof(p: Painter) {
     const C = DUSK[cy > 150 ? 7 : 5];
     for (let k = 0; k < 4; k++) p.rect(cx - w / 2 + k * 8 + (k % 2) * 5, cy + k, w - k * 16, 1, k === 0 ? DUSK[8] : C);
   }
+}
 
+function roofFar(p: Painter) {
+  const x0 = ROOF_X;
   // far skyline: hazy towers, specks of windows, a lattice broadcast tower
   let bx = x0 - 4;
   for (let i = 0; bx < ART_W; i++) {
@@ -910,9 +920,12 @@ function roof(p: Painter) {
   block(p, tx - half(150) - 2, 150, half(150) * 2 + 5, 5, RAMP.red);
   for (let x = tx - half(150); x < tx + half(150); x += 3) p.light(x, 152, LIGHT.warm, 0.4);
   p.glow(tx, 152, 18, LIGHT.warm, 0.2);
+}
 
+function roofMid(p: Painter) {
+  const x0 = ROOF_X;
   // mid skyline: setbacks, framed windows, roof tanks and AC units, neon signs, a billboard
-  bx = x0 - 6;
+  let bx = x0 - 6;
   for (let i = 0; bx < ART_W; i++) {
     const bw = 24 + Math.floor(rand(i, 21, 1) * 26);
     const bh = 50 + Math.floor(rand(i, 21, 2) * 60);
@@ -942,7 +955,26 @@ function roof(p: Painter) {
       led(p, bx + 6, top - 11, RAMP.red, 0.4);
     }
     bx += bw + 3;
-  }
+  }}
+
+function roofFloor(p: Painter) {
+  const x0 = ROOF_X;
+  // stone roof tiles
+  const S = RAMP.stone;
+  p.shade(x0, FLOOR, ART_W, ART_H, (x: number, y: number) => {
+    const ix = Math.floor(x);
+    const gy = Math.floor(y) - FLOOR;
+    if (gy === 0) return S[5];
+    if (gy === 1) return S[4];
+    const row = Math.floor((gy - 2) / 7);
+    const off = row % 2 ? 9 : 0;
+    if ((gy - 2) % 7 === 6 || (ix + off) % 18 === 0) return S[0];
+    return rand(Math.floor((ix + off) / 18), row, 3) < 0.3 ? S[1] : S[2];
+  });
+}
+
+function roofNear(p: Painter) {
+  const x0 = ROOF_X;
   // a rooftop billboard on stilts, glowing
   const [bbx, bby] = [1606, 196];
   for (const lx of [bbx + 8, bbx + 48]) block(p, lx, bby + 20, 3, 18, RAMP.metal, { flat: true });
@@ -985,19 +1017,6 @@ function roof(p: Painter) {
   p.circle(hx + 82, 299, 6, RAMP.metal[1]);
   p.circle(hx + 82, 299, 3, RAMP.metal[2]);
 
-  // stone roof tiles
-  const S = RAMP.stone;
-  p.shade(x0, FLOOR, ART_W, ART_H, (x: number, y: number) => {
-    const ix = Math.floor(x);
-    const gy = Math.floor(y) - FLOOR;
-    if (gy === 0) return S[5];
-    if (gy === 1) return S[4];
-    const row = Math.floor((gy - 2) / 7);
-    const off = row % 2 ? 9 : 0;
-    if ((gy - 2) % 7 === 6 || (ix + off) % 18 === 0) return S[0];
-    return rand(Math.floor((ix + off) / 18), row, 3) < 0.3 ? S[1] : S[2];
-  });
-
   // vending machine, glowing against the hut
   const [vx, vy] = [1818, 266];
   block(p, vx, vy, 26, FLOOR - vy, RAMP.red);
@@ -1019,7 +1038,6 @@ function roof(p: Painter) {
   cat(p, 1540, FLOOR, true);
   block(p, 1628, 296, 22, 14, RAMP.wood, { grain: 0.3, seed: 5 });
   p.rect(1631, 302, 16, 1, RAMP.wood[1]);
-  drawAvatar(p, 1640, 296, "sit", true);
   p.glow(1595, 300, 80, LIGHT.warm, 0.12);
 
   // string lights from the fence post to the hut
@@ -1038,11 +1056,18 @@ function roof(p: Painter) {
   plant(p, 1800, FLOOR, 0.8);
 }
 
-/** The whole static world. */
-export function paintWorld(p: Painter) {
+/** Roof backdrop layers, far to near: [speed relative to the camera, painter]. */
+export const PARALLAX: Array<[number, (p: Painter) => void]> = [
+  [0.12, roofSky],
+  [0.4, roofFar],
+  [0.7, roofMid],
+];
+
+/** Everything that moves with the camera; the roof's sky is left empty for the parallax layers. */
+export function paintBase(p: Painter) {
   RACK_LEDS.length = 0;
   BULBS.length = 0;
-  p.rect(0, 0, ART_W, ART_H, VOID);
+  p.rect(0, 0, ROOF_X, ART_H, VOID);
   interior(p);
   corridor(p, 450, "LAB >");
   corridor(p, 950, "MAKE >");
@@ -1050,5 +1075,58 @@ export function paintWorld(p: Painter) {
   deskRoom(p);
   homelab(p);
   workshop(p);
-  roof(p);
+  roofFloor(p);
+  roofNear(p);
+}
+
+/** Only what light falls onto: walls, floors, corridors. Whatever paintBase adds on top of it casts shadows. */
+export function paintBackdrop(p: Painter) {
+  p.rect(0, 0, ROOF_X, ART_H, VOID);
+  interior(p);
+  corridor(p, 450, "LAB >");
+  corridor(p, 950, "MAKE >");
+  corridor(p, 1450, "ROOF >");
+  roofFloor(p);
+}
+
+/** The whole static world, every layer in place. */
+export function paintWorld(p: Painter) {
+  p.rect(0, 0, ART_W, ART_H, VOID);
+  for (const [, paint] of PARALLAX) paint(p);
+  paintBase(p);
+}
+
+// ---- the foreground, a strip of dark silhouettes that slides past faster than the camera --------------------------
+
+export const FG_SPEED = 1.35;
+export const FG_H = 60;
+const FG = r6("#030206", "#06050a", "#09070f", "#0d0a15", "#130f1d", "#1b1629");
+
+/** Paints the strip (w x FG_H, bottom row = bottom of the view). Kept low so it frames the scene, not hides it. */
+export function paintForeground(p: Painter, w: number) {
+  for (let i = 0, x = 60; x < w - 40; i++) {
+    const kind = Math.floor(rand(i, 1, 31) * 4);
+    const s = 0.8 + rand(i, 2, 31) * 0.5;
+    if (kind === 0) {
+      // a big leafy plant, leaves fanning up out of the frame's bottom
+      for (let k = 0; k < 7; k++)
+        leaf(p, x + (k - 3) * 3, FG_H + 2, (26 + rand(i, k + 5, 31) * 14) * s, 5 * s, -Math.PI / 2 + (k - 3) * 0.32, FG);
+    } else if (kind === 1) {
+      // the corner of a crate
+      block(p, x - 22 * s, FG_H - 24 * s, 44 * s, 26 * s, FG, { rim: FG[0] });
+      p.rect(x - 18 * s, FG_H - 14 * s, 36 * s, 1, FG[1]);
+    } else if (kind === 2) {
+      // a tuft of tall grass
+      for (let k = 0; k < 9; k++) {
+        const bx = x + (k - 4) * 3;
+        const h = (16 + rand(i, k + 20, 31) * 22) * s;
+        p.line(bx, FG_H, bx + (k - 4) * 1.5, FG_H - h, k % 3 ? FG[3] : FG[5]);
+        p.line(bx + 1, FG_H, bx + 1 + (k - 4) * 1.5, FG_H - h + 2, FG[2]);
+      }
+    } else {
+      // a ball of cable
+      ball(p, x, FG_H - 6 * s, 16 * s, 12 * s, FG, FG[0]);
+    }
+    x += 220 + rand(i, 3, 31) * 220;
+  }
 }
