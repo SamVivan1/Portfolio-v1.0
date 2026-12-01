@@ -8,7 +8,7 @@ import {
   cameraForProgress,
   clamp,
 } from "../../lib/chapters";
-import { drawDynamicFrame, getWorldCanvas } from "./world";
+import { ART, renderView } from "./world";
 
 interface PixelStageProps {
   progressRef: React.MutableRefObject<number>;
@@ -36,10 +36,11 @@ export default function PixelStage({
     const dctx = display.getContext("2d");
     if (!dctx) return;
 
-    const world = getWorldCanvas();
+    // the view renders at art resolution, then scales up to the screen
     const frame = document.createElement("canvas");
     const fctx = frame.getContext("2d");
     if (!fctx) return;
+    let image = new ImageData(1, 1);
 
     let raf = 0;
     let last = performance.now();
@@ -85,9 +86,9 @@ export default function PixelStage({
       display.style.width = `${vw}px`;
       display.style.height = `${vh}px`;
 
-      frame.width = viewW;
-      frame.height = viewH;
-      fctx.imageSmoothingEnabled = false;
+      frame.width = Math.ceil(viewW / ART);
+      frame.height = Math.ceil(viewH / ART);
+      image = new ImageData(frame.width, frame.height);
       dctx.imageSmoothingEnabled = false;
 
       const target = cameraForProgress(
@@ -123,38 +124,25 @@ export default function PixelStage({
       const avatarX =
         metrics.viewW * (AVATAR_POSITIONS[chapter] ?? 0.24);
 
-      fctx.imageSmoothingEnabled = false;
-      const sourceX = clamp(camera, 0, Math.max(0, world.width - metrics.viewW));
-      fctx.drawImage(
-        world,
-        sourceX,
-        metrics.viewY,
-        metrics.viewW,
-        metrics.viewH,
-        0,
-        0,
-        metrics.viewW,
-        metrics.viewH
-      );
-
-      drawDynamicFrame(fctx, {
-        cameraX: sourceX,
+      renderView(image, {
+        cameraX: clamp(camera, 0, metrics.cameraMax),
         viewY: metrics.viewY,
-        viewW: metrics.viewW,
-        viewH: metrics.viewH,
         time: now / 1000,
         moving,
+        direction: target >= camera ? 1 : -1,
         avatarX,
         showAvatar,
         reduced,
+        chapter,
       });
+      fctx.putImageData(image, 0, 0);
 
       const scale = Math.max(
-        display.width / metrics.viewW,
-        display.height / metrics.viewH
+        display.width / frame.width,
+        display.height / frame.height
       );
-      const drawW = metrics.viewW * scale;
-      const drawH = metrics.viewH * scale;
+      const drawW = frame.width * scale;
+      const drawH = frame.height * scale;
       const offsetX = (display.width - drawW) / 2;
       const offsetY = (display.height - drawH) / 2;
 

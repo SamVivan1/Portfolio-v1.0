@@ -3,7 +3,7 @@
 import { useEffect, useRef } from "react";
 import { clamp, FLOOR_Y, WORLD_WIDTH } from "../../lib/chapters";
 import { useReducedMotion } from "../../hooks/useMotionPreference";
-import { getWorldCanvas } from "./world";
+import { ART, getWorldCanvas } from "./world";
 
 interface ScenePosterProps {
   worldX: number;
@@ -11,8 +11,9 @@ interface ScenePosterProps {
   className?: string;
 }
 
-const VIEW_W = 853;
-const VIEW_H = 480;
+// in art pixels (see world/art.ts): 853 x 480 layout units
+const VIEW_W = 427;
+const VIEW_H = 240;
 
 export default function ScenePoster({
   worldX,
@@ -30,8 +31,8 @@ export default function ScenePoster({
     const ctx = canvas.getContext("2d");
     if (!ctx) return;
     const world = getWorldCanvas();
-    const viewY = clamp(FLOOR_Y + 40 - VIEW_H, 0, Math.max(0, world.height - VIEW_H));
-    const sourceX = clamp(worldX, 0, Math.max(0, WORLD_WIDTH - VIEW_W));
+    const viewY = clamp(Math.round((FLOOR_Y + 40) / ART) - VIEW_H, 0, Math.max(0, world.height - VIEW_H));
+    const sourceX = clamp(Math.round(worldX / ART), 0, Math.max(0, Math.round(WORLD_WIDTH / ART) - VIEW_W));
 
     canvas.width = VIEW_W;
     canvas.height = VIEW_H;
